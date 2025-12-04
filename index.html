@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Qidiruv: Music / Film misoli</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#06b6d4; --muted:#9aa4b2; --glass: rgba(255,255,255,0.03);
+    }
+    body{
+      margin:0; font-family: Inter, system-ui, Arial; background: linear-gradient(180deg,#061026 0%,#071426 100%); color:#e6eef6;
+      min-height:100vh; padding:28px;
+    }
+    header{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+    h1{margin:0;font-size:20px}
+    .search {
+      display:flex; gap:8px; margin-top:12px; width:100%; max-width:920px;
+    }
+    input[type="search"]{
+      flex:1; padding:12px 14px; background:var(--glass); border:1px solid rgba(255,255,255,0.04);
+      color:inherit; border-radius:10px; outline:none; font-size:15px;
+    }
+    button.primary{
+      background:linear-gradient(90deg,var(--accent),#3b82f6); border:none; color:#042027; padding:10px 14px; border-radius:10px; cursor:pointer;
+      font-weight:600;
+    }
+    .filters{margin-top:14px; display:flex; gap:8px; flex-wrap:wrap}
+    .chip{background:transparent;border:1px solid rgba(255,255,255,0.04); padding:8px 10px;border-radius:999px; cursor:pointer; color:var(--muted)}
+    .chip.active{background:rgba(255,255,255,0.04); color:#e6eef6; border-color:rgba(255,255,255,0.08)}
+    .results{margin-top:20px; display:grid; grid-template-columns: repeat(auto-fill,minmax(220px,1fr)); gap:14px; max-width:1200px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); padding:10px; border-radius:12px; border:1px solid rgba(255,255,255,0.03); cursor:pointer; overflow:hidden}
+    .thumb{width:100%; height:120px; object-fit:cover; border-radius:8px; background:linear-gradient(180deg,#0b1220,#071021)}
+    .meta{margin-top:8px}
+    .title{font-size:15px; margin:0 0 4px 0; color:#e6eef6}
+    .sub{font-size:13px; color:var(--muted); margin:0}
+    .empty{color:var(--muted); margin-top:18px}
+    /* modal */
+    .modal-back{position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(2,6,23,0.6); z-index:60;}
+    .modal{width:min(920px,95%); background:#071428; padding:14px; border-radius:12px; box-shadow:0 10px 40px rgba(2,6,23,0.6);}
+    .modal header{display:flex; justify-content:space-between; align-items:center; margin-bottom:8px}
+    .close{background:transparent;border:0;color:var(--muted);cursor:pointer;font-size:18px}
+    .player-wrap{position:relative;padding-top:56.25%} /* 16:9 */
+    .player-wrap iframe, .player-wrap audio{position:absolute; inset:0; width:100%; height:100%;}
+    @media (max-width:520px){ .thumb{height:100px} }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Sayt qidiruvi (YouTube uslubida)</h1>
+      <div style="color:var(--muted); font-size:13px; margin-top:6px">Masalan: "musiqa", "film", "pop", "komediya"...</div>
+    </div>
+  </header>
+
+  <div class="search" style="margin-top:12px">
+    <input id="q" type="search" placeholder="Qidiruv... (misol: musiqa, film, dokumental)" />
+    <button id="go" class="primary">Qidir</button>
+  </div>
+
+  <div class="filters" id="filters" aria-hidden="false" style="max-width:920px">
+    <!-- tugmalar JS bilan to'ldiriladi -->
+  </div>
+
+  <div id="resultsWrap" style="max-width:1200px">
+    <div class="results" id="results"></div>
+    <div id="empty" class="empty" style="display:none">Hech narsa topilmadi. Boshqacha so‘z bilan urinib ko‘ring.</div>
+  </div>
+
+  <!-- Modal -->
+  <div id="modalBack" class="modal-back" role="dialog" aria-modal="true">
+    <div class="modal" role="document">
+      <header>
+        <div id="modalTitle" style="font-weight:600"></div>
+        <button id="closeModal" class="close">✕</button>
+      </header>
+      <div class="player-wrap" id="playerWrap"></div>
+      <div style="margin-top:8px; color:var(--muted); font-size:13px" id="modalDesc"></div>
+    </div>
+  </div>
+
+  <script>
+    /****************************************************************
+     * Sample dataset: o'zingizning ma'lumotlaringiz bilan almashtiring
+     * har item: { id, title, type: "music"|"film"|"podcast"|..., thumbnail, src, desc }
+     * - src: agar video bo'lsa YouTube embed URL: "https://www.youtube.com/embed/VIDEO_ID"
+     *        agar audio bo'lsa mp3 URL yoki ogg
+     ****************************************************************/
+    const ITEMS = [
+      { id:1, title:"Relaxing Piano - Music for Study", type:"music", thumbnail:"https://i.ytimg.com/vi/M7lc1UVf-VE/hqdefault.jpg", src:"https://www.youtube.com/embed/M7lc1UVf-VE", desc:"Instrumental piano music for studying and concentration." },
+      { id:2, title:"Short Comedy Film — Example", type:"film", thumbnail:"https://i.ytimg.com/vi/ysz5S6PUM-U/hqdefault.jpg", src:"https://www.youtube.com/embed/ysz5S6PUM-U", desc:"A short comedy film example." },
+      { id:3, title:"Top Pop Hit (sample audio)", type:"music", thumbnail:"https://via.placeholder.com/480x270.png?text=Audio+Track", src:"/sample-audio/song1.mp3", desc:"Sample local audio (replace with your mp3 url)." },
+      { id:4, title:"Nature Documentary — Mountains", type:"film", thumbnail:"https://i.ytimg.com/vi/oUFJJNQGwhk/hqdefault.jpg", src:"https://www.youtube.com/embed/oUFJJNQGwhk", desc:"A short nature documentary clip." },
+      { id:5, title:"Tech Podcast Episode 1", type:"podcast", thumbnail:"https://via.placeholder.com/480x270.png?text=Podcast", src:"/sample-audio/podcast1.mp3", desc:"Podcast about tech trends." },
+      // qo'shimcha itemlar qo'shing...
+    ];
+
+    // Kategoriya ro'yxati avtomatik
+    const categories = Array.from(new Set(ITEMS.map(i => i.type)));
+    categories.unshift("hamma"); // "all" varianti
+
+    const filtersEl = document.getElementById('filters');
+    const resultsEl = document.getElementById('results');
+    const emptyEl = document.getElementById('empty');
+    const qInput = document.getElementById('q');
+    const goBtn = document.getElementById('go');
+
+    let activeCategory = "hamma";
+
+    // filter tugmalarini qurish
+    function renderFilters(){
+      filtersEl.innerHTML = "";
+      categories.forEach(cat => {
+        const btn = document.createElement('button');
+        btn.className = 'chip' + (cat === activeCategory ? ' active' : '');
+        btn.textContent = capitalize(cat);
+        btn.onclick = () => {
+          activeCategory = cat;
+          renderFilters();
+          performSearch();
+        };
+        filtersEl.appendChild(btn);
+      });
+    }
+
+    // kichik yordamchi
+    function capitalize(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+
+    // so'zni tahlil qilish (soddalashtirilgan "YouTube-like" qayta yo'naltirish: agar user 'musiqa' yoki 'music' yozsa music ko'rsin)
+    function matchByQuery(item, query){
+      if(!query) return true; // bo'sh so'rov => match bo'lsin (filter category bilan kesiladi)
+      const q = query.trim().toLowerCase();
+      // so'zlarga bo'lib, har bir so'z itemga tegishlimi tekshiramiz (AND qoidasi)
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const haystack = (item.title + " " + (item.desc || "") + " " + item.type).toLowerCase();
+      return tokens.every(t => {
+        // oddiy sinonimlar / mapping: uz <-> en
+        if(t === 'musiqa') t = 'music';
+        if(t === 'film' || t === 'kino') t = 'film';
+        // agar token aynan type ga mos kelsa tezda true
+        if(item.type.includes(t)) return true;
+        // boshqacha holda title/desc ichida qidirish
+        return haystack.includes(t);
+      });
+    }
+
+    // natijalarni chizish
+    function renderResults(items){
+      resultsEl.innerHTML = "";
+      if(items.length === 0){
+        emptyEl.style.display = 'block';
+        return;
+      } else {
+        emptyEl.style.display = 'none';
+      }
+
+      items.forEach(it => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+          <img class="thumb" src="${escapeHtml(it.thumbnail)}" alt="${escapeHtml(it.title)} thumbnail" loading="lazy" />
+          <div class="meta">
+            <div class="title">${escapeHtml(it.title)}</div>
+            <div class="sub">${capitalize(it.type)} · ${it.desc ? it.desc.slice(0,70) : ''}${it.desc && it.desc.length>70 ? '...' : ''}</div>
+          </div>
+        `;
+        card.onclick = () => openModal(it);
+        resultsEl.appendChild(card);
+      });
+    }
+
+    // asosiy qidiruv funktsiyasi
+    function performSearch(){
+      const q = qInput.value || "";
+      // match va category filter
+      const filtered = ITEMS.filter(it => {
+        if(activeCategory !== "hamma" && it.type !== activeCategory) return false;
+        return matchByQuery(it, q);
+      });
+      renderResults(filtered);
+    }
+
+    // modal ochish (video yoki audio)
+    const modalBack = document.getElementById('modalBack');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalDesc = document.getElementById('modalDesc');
+    const playerWrap = document.getElementById('playerWrap');
+    const closeModal = document.getElementById('closeModal');
+
+    function openModal(item){
+      modalTitle.textContent = item.title;
+      modalDesc.textContent = item.desc || "";
+      playerWrap.innerHTML = ""; // avvalgi o'chiriladi
+
+      // agar src youtube embed bo'lsa (https://www.youtube.com/embed/...)
+      if(typeof item.src === 'string' && item.src.includes('youtube.com/embed')){
+        const iframe = document.createElement('iframe');
+        iframe.src = item.src + "?rel=0&autoplay=1";
+        iframe.setAttribute('allow','accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture');
+        iframe.setAttribute('allowfullscreen','');
+        playerWrap.appendChild(iframe);
+      } else if(typeof item.src === 'string' && (item.src.endsWith('.mp3') || item.src.endsWith('.ogg') || item.src.endsWith('.wav'))){
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.src = item.src;
+        audio.autoplay = true;
+        playerWrap.appendChild(audio);
+      } else {
+        // tashqi link bo'lishi mumkin: biz oyna ichida iframe bilan ochamiz (agar kerak bo'lsa)
+        const iframe = document.createElement('iframe');
+        iframe.src = item.src;
+        iframe.setAttribute('allow','autoplay');
+        iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups');
+        playerWrap.appendChild(iframe);
+      }
+
+      modalBack.style.display = 'flex';
+    }
+
+    function closeModalFunc(){
+      modalBack.style.display = 'none';
+      playerWrap.innerHTML = ""; // media to'xtashi uchun
+    }
+
+    closeModal.addEventListener('click', closeModalFunc);
+    modalBack.addEventListener('click', (e) => { if(e.target === modalBack) closeModalFunc(); });
+
+    // foydalanuvchi Enter bosganda qidirish
+    qInput.addEventListener('keydown', (e) => { if(e.key === "Enter") performSearch(); });
+    goBtn.addEventListener('click', performSearch);
+
+    // kichik XSS himoyasi (thumbnail va title uchun)
+    function escapeHtml(s){
+      if(!s) return '';
+      return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+    }
+
+    // dastlabki render
+    renderFilters();
+    renderResults(ITEMS); // dastlab hamma narsani ko'rsatish
+
+    /***********************
+     * Qo'shimcha maslahatlar:
+     * - ITEMS massivini serverdan (AJAX/fetch) yuklab olib, katta katalog uchun paginatsiya qiling.
+     * - YouTube videolarini qidiruv bilan avtomatik topish uchun YouTube Data API dan foydalanishingiz mumkin (token talab etiladi).
+     * - audio fayllar uchun CDN yoki o'zingizning hosting serverdan mp3 joylang.
+     * - matchByQuery funksiyasini kalit-so‘zlar (synonyms) bilan kengaytiring, yoki ohangli qidiruv (fuzzy search) uchun fuse.js qo'shing.
+     ***********************/
+  </script>
+</body>
+</html>
